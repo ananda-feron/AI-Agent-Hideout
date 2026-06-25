@@ -1,0 +1,135 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Agent {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  type      String     // "openai", "claude", "custom"
+  status    String     @default("idle") // idle, running, paused, error
+  apiKey    String?
+  model     String     @default("gpt-4")
+  systemPrompt String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  
+  tasks     Task[]
+  activities Activity[]
+  conversations Conversation[]
+  resources AgentResource?
+  
+  @@index([status])
+  @@index([type])
+}
+
+model Task {
+  id        String     @id @default(cuid())
+  agentId   String
+  agent     Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  
+  title     String
+  description String?
+  status    String     @default("pending") // pending, running, completed, failed
+  priority  Int        @default(0)
+  
+  input     Json?
+  output    Json?
+  result    String?
+  error     String?
+  
+  startedAt DateTime?
+  completedAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  
+  activities Activity[]
+  
+  @@index([agentId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Activity {
+  id        String     @id @default(cuid())
+  agentId   String
+  agent     Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  
+  taskId    String?
+  task      Task?      @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  
+  type      String     // "thinking", "action", "message", "error", "resource"
+  message   String
+  data      Json?
+  
+  createdAt DateTime   @default(now())
+  
+  @@index([agentId])
+  @@index([taskId])
+  @@index([createdAt])
+}
+
+model Conversation {
+  id        String     @id @default(cuid())
+  agentId   String
+  agent     Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  
+  messages  Message[]
+  
+  title     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  
+  @@index([agentId])
+}
+
+model Message {
+  id        String     @id @default(cuid())
+  conversationId String
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  role      String     // "user", "assistant", "system"
+  content   String
+  tokens    Int        @default(0)
+  
+  createdAt DateTime   @default(now())
+  
+  @@index([conversationId])
+}
+
+model AgentResource {
+  id        String     @id @default(cuid())
+  agentId   String     @unique
+  agent     Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  
+  cpuUsage  Float      @default(0)
+  memoryUsage Float    @default(0)
+  memoryLimit Float    @default(1024) // MB
+  uptime    Int        @default(0) // seconds
+  
+  updatedAt DateTime   @updatedAt
+  
+  @@index([agentId])
+}
+
+model AgentLog {
+  id        String     @id @default(cuid())
+  agentId   String
+  
+  level     String     // "info", "warning", "error", "debug"
+  message   String
+  metadata  Json?
+  
+  createdAt DateTime   @default(now())
+  
+  @@index([agentId])
+  @@index([createdAt])
+  @@index([level])
+}
